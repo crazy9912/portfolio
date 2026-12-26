@@ -346,8 +346,8 @@ class JarvisWakeService : Service(), TextToSpeech.OnInitListener {
                     "spotify" to "com.spotify.music"
                 )
                 val pkg = map[name]
-                val launch = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
-                if (launch != null) launch(launch, name)
+                val appIntent = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+                if (appIntent != null) launch(appIntent, name)
                 else speak("I can't find a shortcut for $name.")
             }
             c.startsWith("search ") -> launch(Intent(Intent.ACTION_VIEW,
