@@ -41,7 +41,20 @@ object JarvisTools {
             "messages", "sms" -> Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
             "settings" -> Intent(Settings.ACTION_SETTINGS)
             "camera" -> Intent("android.media.action.IMAGE_CAPTURE")
-            else -> packages[key]?.let { context.packageManager.getLaunchIntentForPackage(it) }
+            else -> {
+                val direct = packages[key]?.let { context.packageManager.getLaunchIntentForPackage(it) }
+                if (direct != null) direct else {
+                    val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val matches = context.packageManager.queryIntentActivities(query, 0)
+                    val exact = matches.firstOrNull {
+                        it.loadLabel(context.packageManager).toString().trim().equals(name.trim(), true)
+                    }
+                    val matching = exact ?: matches.firstOrNull {
+                        it.loadLabel(context.packageManager).toString().trim().startsWith(name.trim(), true)
+                    }
+                    matching?.activityInfo?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
+                }
+            }
         }
     }
     fun supportList(): String =
