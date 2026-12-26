@@ -53,6 +53,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val prefs by lazy { getSharedPreferences("jarvis_notes", MODE_PRIVATE) }
     private val permissionAudio = 201
     private val permissionCamera = 202
+    private val permissionHandsFree = 203
+    private val permissionNotification = 204
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,8 +112,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         core.addView(label("◉", 86f, cyan).apply { gravity = Gravity.CENTER })
         status = label("READY FOR YOUR COMMAND", 12f, cyan, true).apply { gravity = Gravity.CENTER }
         core.addView(status)
-        talk = button("🎙  Tap to speak") { beginListening() }
-        root.addView(talk, LinearLayout.LayoutParams(-1, dp(55)).apply { topMargin = dp(18) })
+        talk = button("◉  ENABLE HEY JARVIS · HANDS-FREE") { startHandsFree() }
+        root.addView(talk, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(18) })
+        root.addView(button("■  Stop hands-free listening") {
+            startService(Intent(this, JarvisWakeService::class.java).setAction(JarvisWakeService.ACTION_STOP))
+            status.text = "HANDS-FREE DISABLED"
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        root.addView(button("Tap-to-speak (optional fallback)") { beginListening() },
+            LinearLayout.LayoutParams(-1, dp(49)).apply { topMargin = dp(8) })
         transcript = label("Try: ‘open WhatsApp’, ‘battery status’, or ‘turn on flashlight’", 13f, muted)
         root.addView(transcript.apply { setPadding(0, dp(16), 0, dp(11)) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -156,7 +164,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             root.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
         root.addView(label("PRIVACY", 12f, cyan, true).apply { setPadding(0, dp(17), 0, dp(7)) })
-        root.addView(label("Microphone starts only when you tap Talk. Voice recognition may use your phone’s speech provider. Notes remain on your device. No account, analytics, remote control or background listening.", 12f, muted))
+        root.addView(label("Hands-free is optional and must be explicitly started while the app is open. It uses an ongoing microphone foreground service and a visible bubble over other apps. The system speech provider may send audio online. Stop at any time using this app or the notification. No root, accessibility takeover or hidden microphone access.", 12f, muted))
         setContentView(scroll)
     }
 
@@ -169,6 +177,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status.text = "JARVIS RESPONSE"
         transcript.text = message
         if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_response")
+    }
+    private fun startHandsFree() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), permissionHandsFree)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !prefs.getBoolean("notification_requested", false)) {
+            prefs.edit().putBoolean("notification_requested", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), permissionNotification)
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            status.text = "ENABLE DISPLAY OVER OTHER APPS"
+            transcript.text = "Allow Jarvis Nord to display over other apps. Return here and enable Hey Jarvis."
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            }
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            // Optional: flashlight remains unavailable until CAMERA is granted.
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), permissionHandsFree + 1)
+            return
+        }
+        try {
+            startForegroundService(Intent(this, JarvisWakeService::class.java)
+                .setAction(JarvisWakeService.ACTION_START))
+            status.text = "HEY JARVIS MODE ACTIVE"
+            transcript.text = "Now you can leave this app and say Hey Jarvis. A small bubble and an ongoing microphone notification indicate listening. To stop, use Stop or the notification."
+        } catch (e: Exception) {
+            say("Hands-free could not start. Check Android battery and microphone permissions.")
+        }
     }
     private fun beginListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -213,7 +258,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             when (requestCode) {
                 permissionAudio -> beginListening()
                 permissionCamera -> toggleTorch(true)
+                permissionHandsFree, permissionNotification, permissionHandsFree + 1 -> startHandsFree()
             }
+        } else if (requestCode == permissionNotification || requestCode == permissionHandsFree + 1) {
+            // Notifications and camera are optional for listening.
+            startHandsFree()
         } else say("Permission denied. This function needs your approval in Android settings.")
     }
     private fun safeStart(intent: Intent, name: String) {
