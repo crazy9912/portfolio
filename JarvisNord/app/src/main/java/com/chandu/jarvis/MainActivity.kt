@@ -56,6 +56,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val permissionHandsFree = 203
     private val permissionNotification = 204
     private val permissionOptionalCamera = 205
+    private val permissionContacts = 206
+    private var pendingMessage: Pair<String, String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,7 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(label("Your personal assistant.", 31f, Color.WHITE, true).apply {
             setPadding(0, dp(13), 0, dp(7))
         })
-        root.addView(label("Built for Android 13 · OnePlus Nord 2 5G", 13f, muted))
+        root.addView(label("Version 3.0 · Android 13 · OnePlus Nord 2 5G", 13f, muted))
         val core = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -140,6 +142,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (command.isNotEmpty()) { execute(command); entry.text.clear() }
         }, LinearLayout.LayoutParams(dp(83), dp(49)).apply { leftMargin = dp(8) })
         root.addView(row)
+        root.addView(label("OPTIONAL AI ASSISTANT", 12f, cyan, true).apply { setPadding(0, dp(20), 0, dp(6)) })
+        root.addView(label("For open-ended questions, save your own Gemini API key. Your questions are sent to Google's API.", 12f, muted))
+        val apiEntry = EditText(this).apply {
+            hint = "Gemini API key"
+            setHintTextColor(Color.rgb(125, 147, 166))
+            setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = rounded(panel)
+            setPadding(dp(13), 0, dp(13), 0)
+        }
+        root.addView(apiEntry, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        root.addView(button("Save AI key") {
+            val key = apiEntry.text.toString().trim()
+            if (key.isNotBlank()) {
+                getSharedPreferences("jarvis_ai", MODE_PRIVATE).edit().putString("gemini_key", key).apply()
+                apiEntry.text.clear()
+                say("AI is configured. Ask Jarvis a question.")
+            } else say("Please paste your Gemini API key.")
+        })
+        root.addView(button("Delete saved AI key") {
+            getSharedPreferences("jarvis_ai", MODE_PRIVATE).edit().remove("gemini_key").apply()
+            say("Saved API key deleted.")
+        })
         root.addView(label("QUICK COMMANDS", 12f, cyan, true).apply { setPadding(0, dp(27), 0, dp(10)) })
         val commands = listOf(
             "Flashlight on" to "turn on flashlight",
@@ -150,6 +175,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Volume up" to "volume up",
             "Camera" to "open camera",
             "WhatsApp" to "open whatsapp",
+            "Gallery" to "open gallery",
+            "PhonePe" to "open phonepe",
             "Google search" to "search cyber security news",
             "Show notes" to "show notes",
             "Time" to "what time is it",
@@ -317,11 +344,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putString("notes", updated.trim()).apply()
         say("Saved your note on this device.")
     }
+    private fun openContactDraft(name: String, body: String) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingMessage = name to body
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), permissionContacts)
+            return
+        }
+        val number = JarvisTools.findContactPhone(this, name)
+        if (number.isNullOrBlank()) {
+            say("I couldn't find $name in your contacts. Check the saved phone number and country code.")
+            return
+        }
+        safeStart(JarvisTools.whatsappDraft(number, body), "WhatsApp draft for $name. Tap Send to confirm")
+    }
+    private fun askAI(question: String) {
+        if (JarvisTools.aiKey(this).isBlank()) {
+            say("To answer general questions, save a Gemini API key in Jarvis settings.")
+            return
+        }
+        status.text = "ASKING AI..."
+        transcript.text = "Thinking..."
+        Thread {
+            val answer = JarvisTools.askGemini(this, question)
+            runOnUiThread { if (!isFinishing && !isDestroyed) say(answer) }
+        }.start()
+    }
     private fun execute(raw: String) {
         val original = raw.trim()
         val command = original.lowercase(Locale.ENGLISH).removePrefix("hey jarvis ").removePrefix("jarvis ").trim()
         status.text = "PROCESSING COMMAND"
         when {
+            JarvisTools.messageRequest(command) != null -> {
+                val (who, body) = JarvisTools.messageRequest(command)!!
+                openContactDraft(who, body)
+            }
+            command.startsWith("ask ") || command.startsWith("explain ") ||
+                command.startsWith("tell me ") || command.startsWith("who is ") ||
+                command.startsWith("what is ") || command.startsWith("why ") ||
+                command.startsWith("how ") -> askAI(original)
+            command == "unlock phone" || command == "unlock my phone" ->
+                say("I cannot bypass Android's PIN or biometrics. Unlock using your normal phone security.")
             command == "help" || command == "commands" -> say("You can ask me to open WhatsApp, YouTube, Chrome, Gmail or Maps, turn the flashlight on or off, change volume, show battery status, open Wi-Fi and Bluetooth settings, set an alarm, search the web, dial a number, compose a text or save notes.")
             "flashlight" in command || "torch" in command -> toggleTorch(!("off" in command))
             command == "battery" || "battery status" in command || "battery percentage" in command -> battery()
@@ -331,7 +393,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.startsWith("open bluetooth") || command.startsWith("bluetooth settings") || command == "turn on bluetooth" || command == "turn off bluetooth" -> safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings")
             command == "open settings" -> safeStart(Intent(Settings.ACTION_SETTINGS), "device settings")
             command == "open camera" || command == "camera" -> safeStart(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "camera")
-            command.startsWith("open ") -> openApp(command.removePrefix("open "))
+            command.startsWith("open ") -> {
+                val name = command.removePrefix("open ")
+                val intent = JarvisTools.appIntent(this, name)
+                if (intent != null) safeStart(intent, name) else openApp(name)
+            }
             command.startsWith("search ") -> searchWeb(original.substring(7))
             command.startsWith("google ") -> searchWeb(original.substring(7))
             command.startsWith("remember ") -> saveNote(original.substring(9))
@@ -348,7 +414,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("time") -> say("It is " + SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date()))
             command.contains("date") || command.contains("day") -> say("Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.ENGLISH).format(Date()))
             command == "hello" || command == "hi" || command == "hey" -> say("Hello. Jarvis Nord is online. How can I help?")
-            else -> say("I don't know that command yet. Say help for available actions. I won't execute unknown commands.")
+            else -> {
+                if (JarvisTools.aiKey(this).isNotBlank()) askAI(original)
+                else say("Unknown phone command. " + JarvisTools.supportList())
+            }
         }
     }
     override fun onDestroy() {
