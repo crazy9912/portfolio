@@ -1,52 +1,43 @@
-# Jarvis Nord 2.0 — Hands-free Android Assistant
+# Jarvis Nord 3.0 — Hands-Free and AI Assistant
 
-A personal, **opt-in foreground voice assistant** built for Android 13 on a OnePlus Nord 2 5G. The Android app recognizes spoken **“Hey Jarvis”** commands using the phone's available Android speech recognition service.
+Android 13 / OnePlus Nord 2 5G assistant with opt-in hands-free “Hey Jarvis”, floating bubble, visible foreground microphone notification, spoken replies and optional Gemini AI answers.
 
-## Getting started
+## New in 3.0
 
-1. Install the debug APK produced by the [GitHub Actions workflow](../../actions/workflows/build-jarvis-apk.yml).
-2. Open Jarvis Nord once and tap **Enable Hey Jarvis · Hands-free**.
-3. Allow **Microphone** access.
-4. Allow **Display over other apps** when the Android permission page appears, then return to Jarvis and enable the mode again.
-5. Allow optional **Notifications** access. Camera access is requested separately when you use the flashlight.
-6. Exit the app. A visible small floating **J** overlay and ongoing **Jarvis Nord · Microphone active** notification indicate the service is running.
-7. Say **“Hey Jarvis”**, wait for **“Yes?”**, then say an available command. You can also say **“Hey Jarvis, battery status”** in one phrase.
-8. Say **“Hey Jarvis, go offline”**, tap **Stop** in the notification, or press **Stop hands-free listening** inside the app to switch off.
+- Open supported apps by saying “Hey Jarvis, open gallery”, “open PhonePe”, “open Instagram”, “open WhatsApp”, “open Telegram”, “open contacts”, “open files”, “open Google Pay”, etc.
+- Ask questions like “Hey Jarvis, explain DNS” or “Hey Jarvis, who invented the telephone” if you configure your **own Gemini API key** in the main app. No Google AI account credentials or API keys are included in the app. AI requests go to Google's Gemini service and may cost money depending on your account and usage.
+- Prepare a WhatsApp message draft using **your contacts**. Example: “Hey Jarvis, send WhatsApp to Mom saying I am on my way”. Jarvis opens a drafted chat where **you check the recipient and tap Send**. It does not secretly send messages. To use, allow Contacts permission when prompted inside Jarvis.
+- Existing utility commands include battery, torch, volume, time, date, notes, search and Wi-Fi/Bluetooth settings.
 
-This is **not** an always-on, system-level assistant. It has limitations.
+## Start hands-free mode
 
-## Supported speech commands
+1. Install the new APK. Open Jarvis Nord.
+2. Tap **Enable Hey Jarvis — Hands-Free** once, grant Microphone, then grant **Display over other apps** in Android settings.
+3. Return and enable the mode again. Allow optional Notifications access.
+4. A bubble and a persistent notification show that listening is running. You can leave the app and try voice commands.
+5. Stop with the notification action, in-app Stop button, or say “Hey Jarvis, go offline”.
 
-- “Hey Jarvis, open WhatsApp”, YouTube, Gmail, Chrome, Google Maps, Spotify
-- “Hey Jarvis, flashlight on” / “flashlight off” (optional CAMERA permission)
-- “Hey Jarvis, battery status”, “volume up”, “volume down”
-- “Hey Jarvis, open Wi-Fi settings”, “open Bluetooth settings”, “open settings”
-- “Hey Jarvis, what time is it”, “what day is it”
-- “Hey Jarvis, search cybersecurity interview questions”
-- “Hey Jarvis, remember bring charger”
-- “Hey Jarvis, go offline”
+**Limitations:** Android's session-based SpeechRecognizer is used rather than a true DSP wake-word engine. It may miss speech, time out, use network speech recognition, or be stopped by OnePlus battery management. Android may block opening other apps while Jarvis is in the background; tapping the bubble can bring Jarvis to the foreground. No guarantee of listening while screen is off.
 
-The existing in-app tap-to-talk fallback, typed commands and other shortcuts remain available.
+## AI setup
 
-## Important Android behavior and limitations
+Get a Gemini API key from Google's developer tools and paste it into Jarvis's **Optional AI Assistant** field. The key is saved in app-private local preferences; it is **not encrypted by this prototype**, so use a restricted, revocable key and avoid entering sensitive content. You can delete the key using the provided button.
 
-- **Foreground, not hidden:** The microphone service starts only after you explicitly enable it while the app is visible. It displays a permanent notification and an overlay while active.
-- **Android's speech recognizer is not a true continuous wake-word engine.** This implementation repeatedly starts short recognition sessions; recognition may be intermittent, consume more battery, or stop when the screen is locked or OnePlus battery management restricts the app. No 24/7 or screen-off guarantee.
-- The installed speech recognition provider may process audio online. There is no built-in offline hotword engine and no guarantee that the device's provider works in a long-running service.
-- A **floating overlay cannot bypass Android's background activity launch restrictions**. Voice commands that open another app may be blocked when Jarvis is not visible; tapping the bubble to bring Jarvis to the foreground is a fallback. Some quick functions such as battery and volume work in the service.
-- It cannot read WhatsApp messages, silently send texts, bypass the lockscreen, capture passwords or override other apps' secure surfaces. It does **not** use Accessibility Services or device administrator.
-- Android may require opening the app again after a reboot. The service deliberately does not start secretly at boot.
-- If voice mode doesn't hear you, check Android microphone permission, system speech recognition provider, microphone privacy switch and OnePlus battery restrictions. You can always use tap-to-talk as fallback.
-- Debug APKs are for personal testing only; the app has not been tested on your physical Nord 2.
+## Safety and limits
+
+- This is a personal prototype, **not a system assistant** and not fully tested on your OnePlus hardware.
+- Android secure screen lock cannot be unlocked solely with a spoken command by this third-party app. PIN, password or biometrics remain necessary.
+- PhonePe, Google Pay, Paytm and similar apps may be launched, but payments and sensitive transactions still require the finance app's own security checks and your direct approval. Jarvis never bypasses these controls.
+- WhatsApp messages open as a draft and **require your explicit confirmation**. Contacts are not uploaded by Jarvis to Gemini. Do not use the phone in unsafe situations.
+- The app has no Accessibility Service, no root/device-admin permissions and no unrestricted app takeover.
+- Existing camera, calls, messages, clock and system shortcuts can depend on installed applications and Android restrictions.
 
 ## Build from source
 
-Requires Android Studio or the [GitHub Actions build workflow](../../actions/workflows/build-jarvis-apk.yml), JDK 17 and Android API 35 SDK:
+From this folder, with Android SDK API 35, Gradle 8.9 and JDK 17:
 
     gradle :app:assembleDebug
 
-The output is `app/build/outputs/apk/debug/app-debug.apk`.
+Or use the [GitHub Actions APK workflow](https://github.com/crazy9912/portfolio/actions/workflows/build-jarvis-apk.yml).
 
-## Privacy
-
-Speech processing is delegated to the installed Android recognition provider. Notes are saved locally in the application's SharedPreferences. No accounts, hidden background capture, surveillance functionality, or third-party analytics have been added.
+The generated debug APK is for personal testing, not Play Store release.
