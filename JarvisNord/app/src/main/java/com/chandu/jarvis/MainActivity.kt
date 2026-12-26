@@ -89,7 +89,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private fun render() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg); fillViewport = true }
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(21), dp(27), dp(21), dp(28))
@@ -120,7 +120,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(Color.rgb(125, 147, 166))
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT
             background = rounded(panel)
             setPadding(dp(13), 0, dp(13), 0)
