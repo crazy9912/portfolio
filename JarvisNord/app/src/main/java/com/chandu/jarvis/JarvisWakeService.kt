@@ -312,9 +312,52 @@ class JarvisWakeService : Service(), TextToSpeech.OnInitListener {
         } catch (_: Exception) { speak("The flashlight is busy or unavailable.") }
     }
 
+    private fun askAI(question: String) {
+        if (JarvisTools.aiKey(this).isBlank()) {
+            speak("AI is not configured. Open Jarvis and add your Gemini key.")
+            return
+        }
+        isSpeaking = true
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+        postStatus("ASKING GEMINI")
+        Thread {
+            val result = JarvisTools.askGemini(this, question)
+            handler.post {
+                if (!active) return@post
+                isSpeaking = false
+                speak(result)
+            }
+        }.start()
+    }
+
+    private fun draftMessage(recipient: String, message: String) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            speak("Allow Contacts permission in Jarvis first, then try again.")
+            return
+        }
+        val number = JarvisTools.findContactPhone(this, recipient)
+        if (number.isNullOrBlank()) {
+            speak("I couldn't find that saved contact. Open Jarvis to check the name and number.")
+            return
+        }
+        launch(JarvisTools.whatsappDraft(number, message), "WhatsApp draft for $recipient. Review and tap Send to confirm")
+    }
+
     private fun execute(cmd: String) {
         val c = cmd.lowercase(Locale.ENGLISH)
         when {
+            JarvisTools.messageRequest(cmd) != null -> {
+                val (recipient, body) = JarvisTools.messageRequest(cmd)!!
+                draftMessage(recipient, body)
+            }
+            c == "unlock" || c.contains("unlock my phone") || c.contains("unlock phone") ->
+                speak("Android requires your PIN or biometric verification to unlock the screen.")
+            c.startsWith("ask ") || c.startsWith("explain ") || c.startsWith("tell me ") ||
+                c.startsWith("who is ") || c.startsWith("what is ") ||
+                c.startsWith("why ") || c.startsWith("how ") -> askAI(cmd)
+
             c.contains("flashlight") || c.contains("torch") -> torch(!c.contains("off"))
             c == "battery" || c.contains("battery status") -> {
                 val level = (getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
@@ -337,18 +380,9 @@ class JarvisWakeService : Service(), TextToSpeech.OnInitListener {
             c == "open settings" -> launch(Intent(Settings.ACTION_SETTINGS), "settings")
             c.startsWith("open ") -> {
                 val name = c.removePrefix("open ").trim()
-                val map = mapOf(
-                    "whatsapp" to "com.whatsapp",
-                    "youtube" to "com.google.android.youtube",
-                    "chrome" to "com.android.chrome",
-                    "gmail" to "com.google.android.gm",
-                    "maps" to "com.google.android.apps.maps",
-                    "spotify" to "com.spotify.music"
-                )
-                val pkg = map[name]
-                val appIntent = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+                val appIntent = JarvisTools.appIntent(this, name)
                 if (appIntent != null) launch(appIntent, name)
-                else speak("I can't find a shortcut for $name.")
+                else speak("I couldn't find $name. Use the Jarvis main screen or verify the app is installed.")
             }
             c.startsWith("search ") -> launch(Intent(Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com/search?q=" + Uri.encode(c.removePrefix("search ")))), "search")
@@ -367,7 +401,7 @@ class JarvisWakeService : Service(), TextToSpeech.OnInitListener {
             }
             c == "hello" || c == "hi" -> speak("Hello. I'm listening.")
             c == "help" -> speak("Try open WhatsApp, battery status, volume up, flashlight on, open Wi-Fi settings, search for something, or say go offline.")
-            else -> speak("I didn't understand. Say Hey Jarvis, then a supported command.")
+            else -> if (JarvisTools.aiKey(this).isNotBlank()) askAI(cmd) else speak("Unknown command. " + JarvisTools.supportList())
         }
     }
 
