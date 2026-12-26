@@ -55,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val permissionCamera = 202
     private val permissionHandsFree = 203
     private val permissionNotification = 204
+    private val permissionOptionalCamera = 205
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -199,11 +200,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             }
-            return
-        }
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            // Optional: flashlight remains unavailable until CAMERA is granted.
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), permissionHandsFree + 1)
             return
         }
         try {
